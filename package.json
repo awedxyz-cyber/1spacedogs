@@ -1,0 +1,15 @@
+{
+  "name": "space-dogs-5v5",
+  "version": "1.0.0",
+  "description": "Space Dogs 5v5 — 2D HTML5 űrstratégia és MMO szimuláció (Offline + Online WebSocket)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
