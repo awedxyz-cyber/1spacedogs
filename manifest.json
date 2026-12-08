@@ -1,0 +1,10 @@
+{
+  "name": "Space Dogs 5v5",
+  "short_name": "SpaceDogs",
+  "description": "5v5 Spaceship Battle - Solar System",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#050811",
+  "theme_color": "#050811"
+}

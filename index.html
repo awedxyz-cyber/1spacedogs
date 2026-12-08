@@ -1,0 +1,1577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#050811" />
+  <link rel="manifest" href="manifest.json" />
+  <title>5v5 Spaceship Battle — Solar System (Space Dogs 5v5)</title>
+  <style>
+    /* ================= ALAP STÍLUSOK (TORZULÁSMENTES TELJES KÉPERNYŐ) ================= */
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #050811;
+      color: #e6eefc;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+      position: fixed;
+      inset: 0;
+      touch-action: none;
+    }
+    canvas#game { display: block; position: fixed; inset: 0; cursor: crosshair; touch-action: none; }
+
+    /* ================= JÁTÉK KÖZBENI KERET- ÉS FEJLÉCMENTES UI PANELEK ================= */
+    /* Játék közben NINCS fejléc és NINCS kocka/négyzet fal! Csak az Options / UI Szerkesztő módban jelenik meg. */
+    .ui-widget {
+      position: fixed;
+      z-index: 20;
+      background: transparent !important;
+      /* Ugyanakkora (átlátszó) keret játékban és szerkesztőben: az elemek helye nem csúszik el */
+      border: 1.5px solid transparent !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      padding: 2px;
+      pointer-events: auto;
+    }
+    .ui-panel-handle {
+      display: none;
+      /* Az elem fölött lebeg, nem tolja el a tartalmat */
+      position: absolute;
+      left: 0;
+      top: -18px;
+      z-index: 5;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(35, 70, 125, 0.92);
+      border: 1px solid #74c0fc;
+      padding: 2px 5px;
+      border-radius: 4px;
+      cursor: move;
+      font-size: 9px;
+      font-weight: 700;
+      color: #fff;
+      touch-action: none;
+      white-space: nowrap;
+      gap: 4px;
+    }
+    /* A felül lévő elemeknél a fogantyú alatta jelenik meg (különben kilógna a képernyőről) */
+    #center-top > .ui-panel-handle, #hud > .ui-panel-handle, #minimap-wrap > .ui-panel-handle { top: 100%; }
+    /* Csak UI Szerkesztő (Options) módban jelenik meg a fejléc és a szaggatott keret */
+    body.ui-edit-mode .ui-widget {
+      background: rgba(12, 22, 44, 0.72) !important;
+      border: 1.5px dashed #74c0fc !important;
+      border-radius: 6px;
+      z-index: 75;
+      cursor: move;
+      pointer-events: auto !important;
+    }
+    /* Ha a beállító panelen kijelölnek egy UI elemet, az felugrik legfelülre és világító keretet kap */
+    body.ui-edit-mode .ui-widget.selected-widget {
+      z-index: 95 !important;
+      background: rgba(24, 52, 95, 0.92) !important;
+      border: 1.5px solid #ffd43b !important;
+      box-shadow: 0 0 22px rgba(255, 212, 59, 0.85) !important;
+    }
+    body.ui-edit-mode .ui-panel-handle {
+      display: flex;
+    }
+    .ui-scale-btns {
+      display: flex;
+      gap: 2px;
+    }
+    .ui-scale-btns button {
+      background: #142847;
+      color: #cfe3ff;
+      border: 1px solid #5c8ec9;
+      border-radius: 3px;
+      padding: 0 5px;
+      font-size: 9px;
+      cursor: pointer;
+    }
+    .ui-scale-btns button:hover { background: #3a66a8; }
+
+    /* ================= VÍZSZINTES / FÜGGŐLEGES ORIENTÁCIÓ TÁMOGATÁS MINDEN UI ELEMRE ================= */
+    #qe-side-panel.orient-horiz {
+      flex-direction: row !important;
+      width: auto !important;
+      gap: 6px;
+    }
+    #hud.orient-horiz {
+      width: auto !important;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    #hud.orient-horiz .bar-row {
+      width: 68px;
+      margin: 0;
+    }
+    #top-bar.orient-horiz {
+      flex-direction: row !important;
+      align-items: center !important;
+      gap: 6px;
+    }
+    #center-top.orient-vert #balance-canvas {
+      transform: rotate(90deg);
+      margin: 55px 0;
+    }
+    #ui-mode-bar.orient-vert,
+    #upg-dock-bar.orient-vert {
+      flex-direction: column !important;
+    }
+
+    /* ================= 1. FENT KÖZÉPEN: VÉKONY, RÖVID CSÍK MÉRLEG (A KÉPERNYŐ TETEJÉHEZ TAPADVA, FELIRAT NÉLKÜL) ================= */
+    #center-top {
+      top: 0px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+    }
+    #balance-canvas {
+      display: block;
+      width: 150px;
+      height: 5px;
+      border-radius: 0 0 4px 4px;
+    }
+    #timer-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .team-ship-icons {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .ship-pip {
+      position: relative;
+      width: 10px;
+      height: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      line-height: 1;
+    }
+    .ship-pip.blue { color: #4dabf7; text-shadow: 0 0 4px rgba(77,171,247,0.7); }
+    .ship-pip.red { color: #ff6b6b; text-shadow: 0 0 4px rgba(255,107,107,0.7); }
+    .ship-pip.dead { opacity: 0.42; }
+    .ship-pip.dead::after {
+      content: "";
+      position: absolute;
+      left: -1px;
+      right: -1px;
+      top: 50%;
+      height: 1.6px;
+      background: #ffffff;
+      transform: rotate(-38deg);
+      box-shadow: 0 0 2px #000;
+    }
+    #timer-box {
+      font-size: 8px;
+      font-weight: 700;
+      color: rgba(215, 232, 255, 0.8);
+      text-shadow: 0 1px 2px #000;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    #time-alarm-box {
+      background: rgba(185, 95, 10, 0.88);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 8.5px;
+      font-weight: 700;
+      color: #fff;
+      display: none;
+      white-space: nowrap;
+    }
+    #balance-label, #judge-box, #net-status-box { display: none !important; }
+
+    /* ================= 2. BAL FENT: VÉKONY IKONOS ÉLET / PÁNCÉL / ÜZEMANYAG / ENERGIA / RAKTÁR CSÍKOK ================= */
+    #hud {
+      top: 3px;
+      left: 3px;
+      width: 96px;
+      font-size: 8px;
+      line-height: 1.1;
+      text-shadow: 0 1px 2px #000;
+    }
+    #hud-ship-title {
+      font-size: 8px;
+      font-weight: 700;
+      color: #7cc4ff;
+      margin-bottom: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      margin: 1px 0;
+    }
+    .bar-icon {
+      width: 11px;
+      text-align: center;
+      font-size: 8.5px;
+      line-height: 1;
+    }
+    .bar-wrap {
+      flex: 1;
+      height: 3.5px;
+      background: rgba(12, 20, 36, 0.72);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; transition: width 0.08s linear; }
+    .bar-val {
+      font-size: 7.5px;
+      color: #cfe3ff;
+      min-width: 22px;
+      text-align: right;
+    }
+    /* Stílus 1: Csak ikon + vékony csík */
+    body.bar-style-icons .bar-val { display: none; }
+    /* Stílus 2: Ultra-rövid kompakt csíkok */
+    body.bar-style-dots #hud { width: 64px; }
+    body.bar-style-dots .bar-val,
+    body.bar-style-dots #hud-ship-title,
+    body.bar-style-dots #hud-mini-stats { display: none; }
+    body.bar-style-dots .bar-wrap { height: 4px; }
+    /* Stílus 3: Kompakt egysoros vízszintes ikonsáv */
+    body.bar-style-compact #hud {
+      width: auto;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 4px;
+    }
+    body.bar-style-compact #hud-ship-title,
+    body.bar-style-compact .bar-val,
+    body.bar-style-compact #hud-mini-stats { display: none; }
+    body.bar-style-compact .bar-row { width: 38px; margin: 0; }
+
+    #hud-mini-stats {
+      font-size: 7.5px;
+      color: #b8d4ff;
+      margin-top: 1px;
+      white-space: nowrap;
+    }
+    #slow-warn, #low-en-warn, #cargo-full-warn {
+      font-size: 7.5px;
+      color: #ff8787;
+      display: none;
+    }
+
+    /* ================= 3. JOBB FENT: KIS TÉRKÉP A SAROKBAN ================= */
+    #minimap-wrap {
+      top: 3px;
+      right: 3px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+    #minimap {
+      width: 74px;
+      height: 74px;
+      background: rgba(6, 10, 20, 0.52);
+      border: 1px solid rgba(120, 170, 255, 0.22);
+      border-radius: 5px;
+      display: block;
+    }
+    #top-bar {
+      top: 80px;
+      right: 3px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+      font-size: 7.5px;
+      text-shadow: 0 1px 2px #000;
+      pointer-events: auto;
+      cursor: grab;
+    }
+    #top-bar .ui-panel-handle {
+      pointer-events: auto;
+      width: 100%;
+    }
+    #base-info-body {
+      display: flex;
+      flex-direction: row;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    #base-info-data {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1px;
+    }
+    #base-info-alerts {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    #top-bar.swap-lr #base-info-body { flex-direction: row-reverse; }
+    #top-bar.stack-tb #base-info-body { flex-direction: column; align-items: stretch; }
+    #top-bar.stack-tb.swap-tb #base-info-body { flex-direction: column-reverse; }
+    #top-bar.swap-tb-all { flex-direction: column-reverse; }
+    .pill, #base-status-pill {
+      color: #a5d8ff;
+      font-size: 8px;
+    }
+    #alert-box {
+      background: rgba(160, 25, 35, 0.88);
+      color: #fff;
+      font-weight: 700;
+      border-radius: 4px;
+      padding: 2px 5px;
+      font-size: 8.5px;
+      line-height: 1.2;
+      width: var(--alert-w, 170px);
+      height: var(--alert-h, 24px);
+      overflow: hidden;
+      display: none;
+      box-sizing: border-box;
+      position: relative;
+    }
+    #alert-text {
+      display: block;
+      white-space: normal;
+      word-break: normal;
+      overflow-wrap: break-word;
+    }
+    #alert-box.marquee #alert-text {
+      display: inline-block;
+      white-space: nowrap;
+      will-change: transform;
+    }
+
+    /* ================= 4. JOBB OLDALON: KOMPAKT Q / E KÉPESSÉG IKONOK ================= */
+    #qe-side-panel {
+      right: 4px;
+      top: 52%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .qe-ring-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+    }
+    .qe-ring-label {
+      font-size: 7.5px;
+      color: #cfe3ff;
+      text-shadow: 0 1px 2px #000;
+      max-width: 52px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ================= 5. MOBIL JOYSTICKOK A KÉT ALSÓ SAROKBAN ================= */
+    .touch-joy-panel {
+      z-index: 35;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      touch-action: none;
+    }
+    body.touch-on .touch-joy-panel { display: flex; }
+    #joy-left-panel { bottom: 26px; left: 4px; }
+    #joy-right-panel { bottom: 26px; right: 4px; }
+    canvas.joy-canvas {
+      display: block;
+      width: 122px;
+      height: 122px;
+      touch-action: none;
+      cursor: pointer;
+    }
+    .joy-sub-label {
+      font-size: 7.5px;
+      color: rgba(165, 216, 255, 0.8);
+      text-shadow: 0 1px 2px #000;
+      pointer-events: none;
+    }
+
+    /* ================= 6. KÉT KÜLÖN, KICSI IKONOS ALSÓ DOKK (1. FEJLESZTÉSEK | 2. UI NÉZET & MENÜ) ================= */
+    .icon-dock {
+      display: flex;
+      gap: 3px;
+      align-items: center;
+      padding: 2px 4px;
+      z-index: 65;
+    }
+    /* 1. Fejlesztések ikonsáv (🔧 Hajó, ⚙️ Bázis, 🚀 Hajótípus, 🔫 Fegyvertípus, ✨ Képesség) */
+    #upg-dock-bar {
+      bottom: 2px;
+      left: 42%;
+      transform: translateX(-50%);
+    }
+    /* 2. UI és Menü ikonsáv (🎛 Teljes UI, 📱 Mini, 🚫 Ki, ☰ Menü) */
+    #ui-mode-bar {
+      bottom: 2px;
+      left: 60%;
+      transform: translateX(-50%);
+    }
+    .icon-dock button {
+      background: rgba(18, 34, 62, 0.78);
+      color: #e6eefc;
+      border: 1px solid rgba(100, 155, 225, 0.38);
+      border-radius: 5px;
+      width: 24px;
+      height: 22px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      cursor: pointer;
+      transition: transform 0.08s, background 0.1s;
+    }
+    .icon-dock button .dock-txt {
+      display: none;
+      font-size: 8px;
+      margin-left: 2px;
+    }
+    .icon-dock button:hover { background: rgba(42, 78, 132, 0.9); }
+    .icon-dock button.active-mode {
+      background: #3a66a8;
+      border-color: #ffd43b;
+      box-shadow: 0 0 6px rgba(255, 212, 59, 0.5);
+    }
+
+    /* Dokk Stílus 2: Pill (Ikon + rövid felirat) */
+    body.dock-style-pill .icon-dock button {
+      width: auto;
+      padding: 0 5px;
+      height: 21px;
+      font-size: 10px;
+    }
+    body.dock-style-pill .icon-dock button .dock-txt { display: inline; }
+
+    /* Dokk Stílus 3: Neon Kerek Ikonok */
+    body.dock-style-neon .icon-dock button {
+      border-radius: 50%;
+      width: 25px;
+      height: 25px;
+      background: radial-gradient(circle, rgba(35,70,130,0.85), rgba(10,18,36,0.9));
+      border-color: rgba(116, 192, 252, 0.6);
+      box-shadow: 0 0 6px rgba(77, 171, 247, 0.35);
+    }
+
+    /* Felugró (Popup) kis ablak az alsó sáv felett: csak akkor látszik, ha megnyomod az 1..4 gombot */
+    #bottom-popup {
+      position: fixed;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 56px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 64;
+      display: none;
+      flex-direction: column;
+      background: rgba(10, 16, 30, 0.92);
+      border: 1px solid rgba(120, 170, 255, 0.4);
+      border-radius: 8px;
+      padding: 6px 8px;
+      width: min(260px, calc(100vw - 32px));
+      max-height: min(210px, calc(100vh - 120px));
+      overflow-y: auto;
+      font-size: 9.5px;
+      backdrop-filter: blur(4px);
+    }
+    #bottom-popup.show { display: flex; }
+    .popup-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: #90d5ff;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding-bottom: 3px;
+      margin-bottom: 4px;
+    }
+    .popup-close {
+      background: #5a2328;
+      color: #fff;
+      border: 1px solid #ff8787;
+      border-radius: 4px;
+      padding: 0 6px;
+      font-size: 9px;
+      cursor: pointer;
+    }
+    .upg-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 4px;
+      margin: 1.5px 0;
+      background: rgba(255,255,255,0.04);
+      border-radius: 4px;
+      gap: 4px;
+    }
+    .upg-item button, .class-switch-btns button {
+      background: #233f68;
+      color: #fff;
+      border: 1px solid #5384bd;
+      border-radius: 3px;
+      padding: 2px 6px;
+      font-size: 9px;
+      cursor: pointer;
+    }
+    .upg-item button:hover:not(:disabled), .class-switch-btns button:hover:not(:disabled) { background: #31588f; }
+    .upg-item button:disabled, .class-switch-btns button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .class-switch-btns { display: flex; flex-direction: column; gap: 3px; }
+    .class-switch-btns button.active-w2 { background: #3a66a8; border-color: #90d5ff; font-weight: 700; }
+
+    /* NÉZETMÓD SZABÁLYOK */
+    body.ui-off .ui-widget:not(#ui-mode-bar):not(.touch-joy-panel),
+    body.ui-off #bottom-popup,
+    body.ui-off #full-hub-overlay { display: none !important; }
+    body.ui-off #ui-mode-bar button:not(#btn-mode-off) { visibility: hidden !important; pointer-events: none !important; }
+    body.ui-off #ui-mode-bar { background: transparent !important; border: none !important; box-shadow: none !important; }
+
+    body.ui-mini #top-bar,
+    body.ui-mini #hud-mini-stats { display: none !important; }
+
+    body.ui-mobmini #top-bar,
+    body.ui-mobmini #hud-mini-stats { display: none !important; }
+
+    /* ================= KERETMENTES UI JÁTÉK KÖZBEN (keret csak a UI szerkesztőben látszik) ================= */
+    body:not(.ui-edit-mode) #minimap { border: none; }
+    body:not(.ui-edit-mode) .icon-dock button,
+    body:not(.ui-edit-mode) .icon-dock button.active-mode,
+    body:not(.ui-edit-mode) #quick-head button { border-color: transparent; box-shadow: none; }
+    body:not(.ui-edit-mode) #bottom-popup { border-color: transparent; }
+
+    /* ================= GLOBÁLIS UI STÍLUSOK (minden elemre): normál | ikonos | nagy | mini ================= */
+    /* IKONOS: nincs szöveg, csak ikonok és csíkok */
+    body.uistyle-icon .bar-val,
+    body.uistyle-icon #hud-ship-title,
+    body.uistyle-icon #hud-mini-stats,
+    body.uistyle-icon .qe-ring-label,
+    body.uistyle-icon .joy-sub-label,
+    body.uistyle-icon .icon-dock button .dock-txt { display: none !important; }
+    /* NAGY: nagyobb betűk, csíkok, gombok, térkép */
+    body.uistyle-large #hud { width: 140px; font-size: 11px; }
+    body.uistyle-large #hud-ship-title { font-size: 11px; }
+    body.uistyle-large .bar-icon { width: 15px; font-size: 12px; }
+    body.uistyle-large .bar-wrap { height: 6px; }
+    body.uistyle-large .bar-val { font-size: 10px; min-width: 28px; }
+    body.uistyle-large #hud-mini-stats, body.uistyle-large #top-bar, body.uistyle-large .pill,
+    body.uistyle-large .qe-ring-label, body.uistyle-large .joy-sub-label { font-size: 10.5px; }
+    body.uistyle-large #timer-box { font-size: 11px; }
+    body.uistyle-large #balance-canvas { width: 200px; height: 7px; }
+    body.uistyle-large #minimap { width: 110px; height: 110px; }
+    body.uistyle-large #top-bar { top: 116px; }
+    body.uistyle-large .icon-dock button { width: 34px; height: 32px; font-size: 16px; }
+    body.uistyle-large.dock-style-pill .icon-dock button { width: auto; height: 30px; font-size: 14px; }
+    body.uistyle-large .icon-dock button .dock-txt { font-size: 11px; }
+    body.uistyle-large canvas.joy-canvas { width: 150px; height: 150px; }
+    /* MINI: csak a legfontosabb, apró elemek */
+    body.uistyle-mini #hud { width: 70px; }
+    body.uistyle-mini .bar-val,
+    body.uistyle-mini #hud-ship-title,
+    body.uistyle-mini #hud-mini-stats,
+    body.uistyle-mini #top-bar,
+    body.uistyle-mini .qe-ring-label,
+    body.uistyle-mini .joy-sub-label,
+    body.uistyle-mini .icon-dock button .dock-txt { display: none !important; }
+    body.uistyle-mini #minimap { width: 56px; height: 56px; }
+    body.uistyle-mini #balance-canvas { width: 100px; }
+    body.uistyle-mini .icon-dock button { width: 20px; height: 18px; font-size: 9px; }
+    body.uistyle-mini canvas.joy-canvas { width: 100px; height: 100px; }
+
+    /* Két alsó ikonsáv egymás mellett (nem fedik egymást, keskeny telefonon sem) */
+    #upg-dock-bar { left: 29%; }
+    #ui-mode-bar { left: 71%; }
+    @media (max-width: 560px) {
+      .icon-dock { gap: 2px; padding: 1px 2px; }
+      body:not(.uistyle-large):not(.uistyle-mini) .icon-dock button { width: 21px; height: 21px; font-size: 10px; }
+    }
+
+    /* ================= GYORS FEJLÉC GOMBOK (nem teljes képernyőben is elérhető Menü + UI beállító) ================= */
+    #quick-head {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 14px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 66;
+      display: none;
+      gap: 6px;
+    }
+    body.not-fs:not(.ui-edit-mode) #quick-head { display: flex; }
+    #quick-head button {
+      background: rgba(18, 34, 62, 0.72);
+      color: #e6eefc;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      min-width: 32px;
+      height: 26px;
+      padding: 0 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    /* A szerkesztőben a gyűrűméret és mentés sorok kisebb betűvel */
+    .ed-row input[type=range] { cursor: pointer; }
+
+    /* ================= UI SZERKESZTŐ (OPTIONS) VEZÉRLŐABLAK (ÖSSZECSUKHATÓ / KI-BE KAPCSOLHATÓ, HOGY NE TAKARJON!) ================= */
+    #ui-editor-toggle-fab {
+      position: fixed;
+      top: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 98;
+      display: none;
+      gap: 5px;
+      background: rgba(14, 28, 56, 0.95);
+      border: 1.5px solid #ffd43b;
+      border-radius: 20px;
+      padding: 4px 10px;
+      box-shadow: 0 2px 14px rgba(0,0,0,0.8);
+    }
+    body.ui-edit-mode #ui-editor-toggle-fab { display: flex; }
+
+    #ui-editor-bar {
+      position: fixed;
+      top: 38px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 88;
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      background: rgba(10, 18, 36, 0.92);
+      border: 1.5px solid #74c0fc;
+      border-radius: 10px;
+      padding: 8px 11px;
+      width: min(420px, 94vw);
+      max-height: calc(100vh - 72px);
+      overflow-y: auto;
+      font-size: 10px;
+      box-shadow: 0 0 28px rgba(0, 0, 0, 0.85);
+    }
+    body.ui-edit-mode #ui-editor-bar:not(.minimized) { display: flex; }
+    .ed-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 5px;
+      background: rgba(255,255,255,0.04);
+      border-radius: 5px;
+      border: 1px solid transparent;
+    }
+    .ed-row.selected-row {
+      border-color: #ffd43b;
+      background: rgba(255, 212, 59, 0.14);
+    }
+    .ed-row label { display: flex; align-items: center; gap: 5px; cursor: pointer; font-weight: 600; color: #cfe3ff; flex: 1; }
+
+    /* ================= TELJES KÉPERNYŐS ÁTTETSZŐ VEZÉRLŐPULT ================= */
+    #full-hub-overlay {
+      position: fixed;
+      inset: 10px 10px 56px 10px;
+      z-index: 58;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      background: rgba(8, 14, 28, 0.86);
+      border: 1px solid rgba(120, 170, 255, 0.45);
+      border-radius: 10px;
+      padding: 10px 12px;
+      max-height: calc(100vh - 66px);
+      overflow-y: auto;
+      overflow-x: hidden;
+      backdrop-filter: blur(4px);
+    }
+    #full-hub-overlay.show { display: flex; }
+    .hub-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-bottom: 1px solid rgba(120, 170, 255, 0.25);
+      padding-bottom: 6px;
+    }
+    .hub-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+      gap: 8px;
+      font-size: 10.5px;
+      align-items: start;
+    }
+    .hub-card {
+      background: rgba(16, 26, 48, 0.72);
+      border: 1px solid rgba(120, 170, 255, 0.24);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .hub-card h3 {
+      font-size: 11px;
+      color: #90d5ff;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding-bottom: 4px;
+      word-break: break-word;
+    }
+    .hub-btn-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .hub-btn-list button {
+      background: #1f3a60;
+      color: #fff;
+      border: 1px solid #4d7db8;
+      border-radius: 5px;
+      padding: 5px 7px;
+      font-size: 10px;
+      line-height: 1.25;
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px 8px;
+      width: 100%;
+      white-space: normal;
+      word-break: break-word;
+    }
+    .hub-btn-list button:hover:not(:disabled) { background: #2d5388; }
+    .hub-btn-list button.queued-item { border-color: #ffd43b; background: rgba(180, 125, 15, 0.45); }
+    .hub-btn-list button.active-item { border-color: #51e07f; background: rgba(35, 110, 65, 0.55); font-weight: 700; }
+
+    /* ================= JÁTÉK VÉGE OVERLAY ================= */
+    #overlay {
+      position: fixed; inset: 0; display: none;
+      background: rgba(4, 7, 15, 0.9);
+      align-items: center; justify-content: center;
+      padding: 14px;
+      z-index: 70;
+    }
+    #overlay.show { display: flex; }
+    #report-card {
+      background: #0d1528;
+      border: 1px solid rgba(120, 170, 255, 0.4);
+      border-radius: 12px;
+      padding: 16px 20px;
+      width: min(860px, 96vw);
+      max-height: 92vh;
+      overflow-y: auto;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .report-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      font-size: 11.5px;
+    }
+    .report-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(120, 170, 255, 0.18);
+      border-radius: 8px;
+      padding: 8px 10px;
+      line-height: 1.45;
+    }
+    table.score-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10.5px;
+      background: rgba(8, 14, 28, 0.85);
+      border: 1px solid rgba(120, 170, 255, 0.22);
+      border-radius: 7px;
+      overflow: hidden;
+    }
+    table.score-tbl th, table.score-tbl td {
+      padding: 4px 6px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    table.score-tbl th { background: rgba(25, 45, 80, 0.65); color: #a5d8ff; font-weight: 700; }
+    table.score-tbl tr.me-row { background: rgba(255, 212, 59, 0.16); font-weight: 700; }
+    .charts-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 10px;
+    }
+    canvas.chart-canvas {
+      width: 100%;
+      height: 170px;
+      background: rgba(6, 10, 20, 0.85);
+      border: 1px solid rgba(120, 170, 255, 0.22);
+      border-radius: 8px;
+    }
+
+    button.btn {
+      background: #1d3557; color: #fff; border: 1px solid #457b9d;
+      border-radius: 5px; padding: 3px 7px; font-size: 9.5px; cursor: pointer;
+    }
+    button.btn:hover:not(:disabled) { background: #274975; }
+
+    #err-banner {
+      position: fixed; top: 32px; left: 50%; transform: translateX(-50%);
+      background: rgba(120, 15, 25, 0.92); color: #fff; border: 1px solid #ff8787;
+      padding: 5px 12px; border-radius: 7px; font-size: 11px; max-width: 85vw;
+      display: none; z-index: 90; pointer-events: none;
+    }
+
+    /* ================= FŐMENÜ ================= */
+    #menu { position: fixed; inset: 0; z-index: 80; display: none; align-items: center; justify-content: center;
+      background: radial-gradient(ellipse at center, rgba(8,14,30,0.78), rgba(2,4,10,0.95)); padding: 12px; }
+    #menu.show { display: flex; }
+    .menu-card { width: min(540px, 94vw); max-height: 94vh; overflow-y: auto; background: rgba(10,16,32,0.94);
+      border: 1px solid rgba(120,170,255,0.4); border-radius: 14px; padding: 16px 20px; text-align: center;
+      box-shadow: 0 0 40px rgba(60,120,255,0.25); }
+    .menu-card h1 { font-size: 24px; letter-spacing: 3px; color: #9fd3ff; text-shadow: 0 0 14px rgba(90,170,255,0.7); }
+    .menu-sub { font-size: 11px; color: #8fa8c8; margin: 3px 0 10px; }
+    .mbtn { display: block; width: 100%; margin: 6px 0; padding: 10px; font-size: 13.5px; color: #fff; cursor: pointer;
+      background: linear-gradient(#27508a, #1b3a66); border: 1px solid #5c8ec9; border-radius: 8px; }
+    .mbtn:hover:not(:disabled) { background: linear-gradient(#3468b0, #24497f); }
+    .mbtn small { font-size: 10px; opacity: 0.85; }
+    .opt-title { font-size: 11px; color: #a5d8ff; margin-top: 7px; }
+    .opt-row { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 5px 0 7px; }
+    .opt-row button { background: #1d3557; color: #fff; border: 1px solid #457b9d; border-radius: 6px; padding: 5px 11px; font-size: 11.5px; cursor: pointer; }
+    .opt-row button.sel { background: #3a66a8; border-color: #90d5ff; font-weight: 700; }
+    #diff-desc, #last-sum, #online-status-desc { font-size: 10.5px; color: #9fb3c8; min-height: 14px; }
+    .fixed-room-box {
+      display: inline-block; background: #14243e; border: 1px solid #5c8ec9; color: #90d5ff;
+      font-weight: 700; padding: 5px 14px; border-radius: 6px; font-size: 12.5px; margin: 3px 0 5px;
+    }
+    .net-input {
+      background: #101b30; border: 1px solid #457b9d; color: #e6eefc; border-radius: 6px;
+      padding: 5px 9px; font-size: 11px; width: min(360px, 86%); text-align: center; margin: 3px 0;
+    }
+    .roster-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 5px 0 7px; text-align: left; font-size: 10.5px; }
+    .roster-col { background: rgba(16, 27, 48, 0.85); border: 1px solid rgba(120, 170, 255, 0.25); border-radius: 7px; padding: 5px 7px; }
+    .roster-col h4 { font-size: 11px; margin-bottom: 3px; text-align: center; }
+    .roster-slot { display: flex; justify-content: space-between; padding: 2px 3px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 10px; }
+    .badge-human { color: #51e07f; font-weight: 700; }
+    .badge-ai { color: #9fb3c8; font-style: italic; }
+  </style>
+</head>
+<body class="bar-style-icons">
+  <canvas id="game"></canvas>
+  <div id="err-banner"></div>
+
+  <!-- 1. FENT KÖZÉPEN: VÉKONY, RÖVID CSÍK MÉRLEG A KÉPERNYŐ SZÉLÉHEZ TAPADVA (FELIRAT NÉLKÜL) -->
+  <div id="center-top" class="ui-widget" data-panel="center-top">
+    <div class="ui-panel-handle">
+      <span>⠿ Balance Bar</span>
+      <div class="ui-scale-btns">
+        <button data-orient-panel="center-top" title="Horizontal / Vertical">↔/↕</button>
+        <button data-scale-panel="center-top" data-scale-dir="-1">−</button>
+        <button data-scale-panel="center-top" data-scale-dir="1">+</button>
+      </div>
+    </div>
+    <canvas id="balance-canvas" width="150" height="5"></canvas>
+    <div id="timer-row">
+      <div id="blue-ships-icons" class="team-ship-icons"></div>
+      <div id="timer-box">00:00 / 03:00</div>
+      <div id="red-ships-icons" class="team-ship-icons"></div>
+    </div>
+    <div id="time-alarm-box">TIME ALARM!</div>
+    <div id="balance-label"></div>
+    <div id="judge-box"></div>
+    <div id="net-status-box"></div>
+  </div>
+
+  <!-- 2. BAL FENT: KERET NÉLKÜLI IKONOS ÉLET / PÁNCÉL / ÜZEMANYAG / RAKTÁR / ENERGIA CSÍKOK -->
+  <div id="hud" class="ui-widget" data-panel="hud">
+    <div class="ui-panel-handle">
+      <span>⠿ Health & Indicators</span>
+      <div class="ui-scale-btns">
+        <button data-orient-panel="hud" title="Horizontal / Vertical">↔/↕</button>
+        <button data-scale-panel="hud" data-scale-dir="-1">−</button>
+        <button data-scale-panel="hud" data-scale-dir="1">+</button>
+      </div>
+    </div>
+    <div id="hud-ship-title">BLUE B1 (Fighter)</div>
+    <div class="bar-row" title="Health"><span class="bar-icon" style="color:#38d977;">♥</span><div class="bar-wrap"><div id="b-hp" class="bar-fill" style="background:#38d977;"></div></div><span class="bar-val" id="t-hp"></span></div>
+    <div class="bar-row" title="Armor"><span class="bar-icon" style="color:#4dabf7;">🛡</span><div class="bar-wrap"><div id="b-ar" class="bar-fill" style="background:#4dabf7;"></div></div><span class="bar-val" id="t-ar"></span></div>
+    <div class="bar-row" title="Fuel"><span class="bar-icon" style="color:#f59f00;">⛽</span><div class="bar-wrap"><div id="b-fu" class="bar-fill" style="background:#f59f00;"></div></div><span class="bar-val" id="t-fu"></span></div>
+    <div class="bar-row" title="Cargo"><span class="bar-icon" style="color:#ffd43b;">📦</span><div class="bar-wrap"><div id="b-ca" class="bar-fill" style="background:#ffd43b;"></div></div><span class="bar-val" id="t-ca"></span></div>
+    <div class="bar-row" title="Energy"><span class="bar-icon" style="color:#9775fa;">⚡</span><div class="bar-wrap"><div id="b-en" class="bar-fill" style="background:#9775fa;"></div></div><span class="bar-val" id="t-en"></span></div>
+    <div id="hud-mini-stats">
+      ★<strong id="v-pts">0</strong> | 📦<strong id="v-cargo">0/55</strong> | ⚔<strong id="v-my-kills">0</strong>/<strong id="v-my-deaths">0</strong>
+      <span style="display:none;"><strong id="v-thr">100%</strong><strong id="v-bkills">0</strong><strong id="v-rkills">0</strong><strong id="v-bdeaths">0</strong><strong id="v-rdeaths">0</strong><span id="abil-hud"></span></span>
+    </div>
+    <div id="slow-warn">SLOWED!</div>
+    <div id="low-en-warn">LOW ENERGY!</div>
+    <div id="cargo-full-warn">CARGO FULL!</div>
+    <div id="auto-plan-toast" style="display:none; margin-top:3px; padding:3px 6px; border-radius:5px; border:1px solid #ff6b6b; background:rgba(12,18,32,0.86); font-size:9.5px; pointer-events:none; align-items:center; gap:5px;">
+      <span id="auto-plan-txt" style="font-weight:700;">Next: —</span>
+    </div>
+    <div id="assistant-box" style="display:none; margin-top:2px; padding:2px 6px; border-radius:4px; background:rgba(16,32,58,0.85); border:1px solid rgba(102,217,232,0.45); color:#a5d8ff; font-size:8.5px; max-width:230px;">🤖 Assistant: —</div>
+  </div>
+
+  <!-- 3. JOBB FENT: KIS TÉRKÉP A SAROKBAN -->
+  <div id="minimap-wrap" class="ui-widget" data-panel="minimap-wrap">
+    <div class="ui-panel-handle">
+      <span>⠿ Minimap</span>
+      <div class="ui-scale-btns">
+        <button data-scale-panel="minimap-wrap" data-scale-dir="-1">−</button>
+        <button data-scale-panel="minimap-wrap" data-scale-dir="1">+</button>
+      </div>
+    </div>
+    <canvas id="minimap" width="110" height="110"></canvas>
+    <canvas id="mini-map-small" width="110" height="110" style="display:none;"></canvas>
+  </div>
+
+  <!-- 4. JOBB FENT TÉRKÉP ALATT: KOMPAKT BÁZIS & RIADÓ JELZÉS -->
+  <div id="top-bar" class="ui-widget" data-panel="top-bar">
+    <div class="ui-panel-handle">
+      <span>⠿ Base Info</span>
+      <div class="ui-scale-btns">
+        <button data-orient-panel="top-bar" title="Horizontal / Vertical">↔/↕</button>
+        <button data-scale-panel="top-bar" data-scale-dir="-1">−</button>
+        <button data-scale-panel="top-bar" data-scale-dir="1">+</button>
+      </div>
+    </div>
+    <div id="base-info-body">
+      <div id="base-info-data">
+        <div class="pill" style="display:flex; align-items:center; gap:4px;"><span id="hud-server-dot" title="Server Load" style="display:none; width:7px; height:7px; border-radius:50%; background:#51e07f; box-shadow:0 0 5px #51e07f; flex-shrink:0;"></span><span id="hud-server-pct" style="display:none; font-weight:700; font-size:7.5px;">0%</span><span id="v-bases">B:100% | R:100%</span></div>
+        <div class="pill" id="v-turrets">Turrets: 0-0</div>
+        <div class="pill" id="v-team-kills">⚔ <span id="v-base-bkills" style="color:#4dabf7; font-weight:700;">0</span> | <span id="v-base-rkills" style="color:#ff6b6b; font-weight:700;">0</span></div>
+        <div class="pill" id="v-base-mat" title="Base Cargo Material">📦 0/0</div>
+        <div id="base-status-pill" style="display:none;"></div>
+      </div>
+      <div id="base-info-alerts">
+        <div id="alert-box"><span id="alert-text">ALERT!</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. JOBB OLDALON KÖZÉPEN: VIZUÁLIS Q / E KÉPESSÉG IKONOK -->
+  <div id="qe-side-panel" class="ui-widget" data-panel="qe-side-panel">
+    <div class="ui-panel-handle">
+      <span>⠿ Q/E Buttons</span>
+      <div class="ui-scale-btns">
+        <button data-orient-panel="qe-side-panel" title="Horizontal / Vertical">↔/↕</button>
+        <button data-scale-panel="qe-side-panel" data-scale-dir="-1">−</button>
+        <button data-scale-panel="qe-side-panel" data-scale-dir="1">+</button>
+      </div>
+    </div>
+    <div class="qe-ring-box" id="qe-box-q" title="Activate Q ability">
+      <canvas id="qe-canvas-q" width="46" height="46"></canvas>
+      <div class="qe-ring-label" id="qe-lbl-q">Q</div>
+    </div>
+    <div class="qe-ring-box" id="qe-box-e" title="Activate E ability">
+      <canvas id="qe-canvas-e" width="46" height="46"></canvas>
+      <div class="qe-ring-label" id="qe-lbl-e">E</div>
+    </div>
+    <div class="qe-ring-box" id="qe-box-f" title="Activate Special Ship Ability (F)">
+      <canvas id="qe-canvas-f" width="46" height="46"></canvas>
+      <div class="qe-ring-label" id="qe-lbl-f">F</div>
+    </div>
+  </div>
+
+  <!-- 6. MOBIL JOYSTICKOK (BAL ÉS JOBB ALSÓ SAROK) -->
+  <div id="joy-left-panel" class="ui-widget touch-joy-panel" data-panel="joy-left-panel">
+    <div class="ui-panel-handle">
+      <span>⠿ Left Joy</span>
+      <div class="ui-scale-btns">
+        <button data-scale-panel="joy-left-panel" data-scale-dir="-1">−</button>
+        <button data-scale-panel="joy-left-panel" data-scale-dir="1">+</button>
+      </div>
+    </div>
+    <canvas id="joy-left-canvas" class="joy-canvas" width="124" height="124"></canvas>
+    <div class="joy-sub-label" id="joy-left-lbl">Movement</div>
+  </div>
+
+  <div id="joy-right-panel" class="ui-widget touch-joy-panel" data-panel="joy-right-panel">
+    <div class="ui-panel-handle">
+      <span>⠿ Right Joy</span>
+      <div class="ui-scale-btns">
+        <button data-scale-panel="joy-right-panel" data-scale-dir="-1">−</button>
+        <button data-scale-panel="joy-right-panel" data-scale-dir="1">+</button>
+      </div>
+    </div>
+    <canvas id="joy-right-canvas" class="joy-canvas" width="124" height="124"></canvas>
+    <div class="joy-sub-label" id="joy-right-lbl">Aim + Fire</div>
+  </div>
+
+  <!-- Rejtett mini-bar elemek a kompatibilitásért -->
+  <div style="display:none;">
+    <div id="mb-title"></div>
+    <div id="mb-hp"></div><div id="mb-ar"></div><div id="mb-fu"></div>
+    <div id="mb-en"></div><div id="mb-ca"></div><div id="mb-bbase"></div><div id="mb-rbase"></div>
+    <button id="btn-new-sys"></button>
+    <button id="tab-ship"></button><button id="tab-base"></button><button id="tab-abil"></button>
+    <button id="btn-toggle-upg"></button>
+    <div id="upgrades"></div>
+  </div>
+
+  <!-- 7. FELUGRÓ (POPUP) ABLAK AZ ALSÓ IKONSÁV FELETT (🔧 Hajó, ⚙️ Bázis, 🚀 Hajótípus, 🔫 Fegyvertípus, ✨ Képesség) -->
+  <div id="bottom-popup">
+    <div class="popup-head">
+      <span id="popup-title">Upgrades</span>
+      <button class="popup-close" id="btn-close-popup">✕</button>
+    </div>
+    <!-- 1. 🔧 Hajó fejlesztések (1-0) -->
+    <div id="upg-list-ship" class="popup-section"></div>
+    <!-- 2. ⚙️ Bázis fejlesztések + Bázis rakomány-leadás % -->
+    <div id="upg-list-base" class="popup-section" style="display:none;">
+      <div style="padding:3px 4px; margin-bottom:4px; background:rgba(255,255,255,0.05); border-radius:4px;">
+        <div style="display:flex; justify-content:space-between; font-size:9px; color:#a5d8ff;">
+          <span>Base cargo drop-off (when docking):</span>
+          <strong id="v-tax-pct" style="color:#ffd43b;">25%</strong>
+        </div>
+        <input type="range" id="inp-base-tax" min="10" max="100" step="5" value="25" style="width:100%; height:10px; cursor:pointer;" />
+      </div>
+    </div>
+    <!-- 3. 🚀 Hajótípus választó / kijelölő -->
+    <div id="upg-list-shiptype" class="popup-section" style="display:none;">
+      <div style="font-size:9px; color:#a5d8ff; margin-bottom:3px;" id="class-switch-hint">Ship type (switches automatically at base):</div>
+      <div class="class-switch-btns">
+        <button id="btn-sw-fighter">🚀 Fighter</button>
+        <button id="btn-sw-cruiser">🛸 Cruiser</button>
+        <button id="btn-sw-battleship">🛰 Battleship</button>
+        <button id="btn-sw-tank">🛡 Tank</button>
+        <button id="btn-sw-carrier">🚚 Transporter</button>
+      </div>
+    </div>
+    <!-- 4. 🔫 Fegyvertípus választó -->
+    <div id="upg-list-weapon" class="popup-section" style="display:none;">
+      <div style="font-size:9px; color:#a5d8ff; margin-bottom:3px;">Secondary weapon (Right / Space / 3rd ring):</div>
+      <div class="class-switch-btns">
+        <button id="btn-w2-twin" class="active-w2">🔫 1. Basic (2 warheads)</button>
+        <button id="btn-w2-seeker">🚀 2. Missile (homing)</button>
+        <button id="btn-w2-beam">⚡ 3. Beam (laser)</button>
+        <button id="btn-w2-spark">✨ 4. Spark (slow + chain)</button>
+      </div>
+    </div>
+    <!-- 5. ✨ Q és E Képességek -->
+    <div id="upg-list-abil" class="popup-section" style="display:none;"></div>
+  </div>
+
+  <!-- 8/A. 1. ALSÓ IKONSÁV: FEJLESZTÉSEK (🔧 Hajó, ⚙️ Bázis, 🚀 Hajótípus, 🔫 Fegyvertípus, ✨ Képesség) -->
+  <div id="upg-dock-bar" class="ui-widget icon-dock" data-panel="upg-dock-bar">
+    <div class="ui-panel-handle">
+      <span>⠿ 1. Upgrade Icons</span>
+      <div class="ui-scale-btns">
+        <button data-orient-panel="upg-dock-bar" title="Horizontal / Vertical">↔/↕</button>
+        <button data-scale-panel="upg-dock-bar" data-scale-dir="-1">−</button>
+        <button data-scale-panel="upg-dock-bar" data-scale-dir="1">+</button>
+      </div>
+    </div>
+    <button id="btn-pop-ship" title="Ship upgrades (1–0)">🔧<span class="dock-txt">Ship</span></button>
+    <button id="btn-pop-base" title="Base upgrade and cargo %">⚙️<span class="dock-txt">Base</span></button>
+    <button id="btn-pop-shiptype" title="Ship type selection">🚀<span class="dock-txt">Type</span></button>
+    <button id="btn-pop-weapon" title="Secondary weapon type">🔫<span class="dock-txt">Weapon</span></button>
+    <button id="btn-pop-abil" title="Q and E Abilities">✨<span class="dock-txt">Ability</span></button>
+  </div>
+
+  <!-- 8/B. 2. ALSÓ IKONSÁV: UI NÉZET (Teljes UI, Mini, Normál, Ki) ÉS MENÜ (Játék közben nincs külön Fullscreen gomb) -->
+  <div id="ui-mode-bar" class="ui-widget icon-dock" data-panel="ui-mode-bar">
+    <div class="ui-panel-handle">
+      <span>⠿ 2. UI & Menu Icons</span>
+      <div class="ui-scale-btns">
+        <button data-orient-panel="ui-mode-bar" title="Horizontal / Vertical">↔/↕</button>
+        <button data-scale-panel="ui-mode-bar" data-scale-dir="-1">−</button>
+        <button data-scale-panel="ui-mode-bar" data-scale-dir="1">+</button>
+      </div>
+    </div>
+    <button id="btn-cycle-view" title="Cycle 3 Views: Normal / Mini / Max">👁<span class="dock-txt">View</span></button>
+    <button id="btn-home-recall" title="Teleport to Base (stand still 5s, 1 min cooldown)">🏠<span class="dock-txt">Home</span></button>
+    <button id="btn-auto-cycle" title="Auto-Upgrade Mode: Manual / Plan / Cheapest / Random" style="font-weight:800;">M<span class="dock-txt">Auto</span></button>
+    <button id="btn-mode-off" title="None mode On/Off (clear all UI)">🚫<span class="dock-txt">None</span></button>
+    <button id="btn-menu" title="Main menu">☰<span class="dock-txt">Menu</span></button>
+    <div style="display:none;">
+      <button id="btn-full-hub"></button>
+      <button id="btn-mode-normal"></button>
+      <button id="btn-mode-mobmini"></button>
+      <button id="btn-mode-mini"></button>
+    </div>
+  </div>
+
+  <!-- Gyors fejléc gombok: akkor látszanak, ha nincs teljes képernyő (telefonon az alsó sáv ilyenkor takarva lehet) -->
+  <div id="quick-head">
+    <button id="btn-quick-menu" title="Main menu">☰ Menu</button>
+    <button id="btn-quick-uiedit" title="UI settings">⚙ UI</button>
+  </div>
+
+  <!-- Lebegő kis kapcsológomb az UI Szerkesztő panel elrejtéséhez/megjelenítéséhez, hogy ne takarja ki az UI-t -->
+  <div id="ui-editor-toggle-fab">
+    <button class="btn" id="btn-toggle-edpanel" style="background:#27508a; border-color:#90d5ff; font-weight:700;">👁 Hide / Show Settings Panel</button>
+    <button class="btn" id="btn-exit-uiedit-top" style="background:#2b6a3e; border-color:#51e07f; font-weight:700;">✔ Save & Menu</button>
+  </div>
+
+  <!-- 9. UI SZERKESZTŐ ÉS OPTIONS BEÁLLÍTÓ PANEL (FŐMENÜBŐL NYÍLIK MEG, NEM JÁTÉK KÖZBEN!) -->
+  <div id="ui-editor-bar">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(120,170,255,0.3); padding-bottom:4px;">
+      <strong style="font-size:11.5px; color:#90d5ff;">⚙ UI SETTINGS & EDITOR</strong>
+      <button class="btn" id="btn-hide-edpanel" style="background:#3a506b; border-color:#ffd43b;">👁 Hide Panel</button>
+    </div>
+    <div style="font-size:9px; color:#a5d8ff; line-height:1.3;">
+      <strong>Click any UI name below:</strong> the element instantly <strong>jumps to the top, is highlighted with a yellow frame and can be moved</strong>! With the <strong>👁 Hide Panel</strong> button you can hide this panel while freely dragging the UI elements.
+    </div>
+
+    <div class="ed-row">
+      <span>Camera distance (Zoom): <strong id="ed-zoom-val" style="color:#51e07f;">Auto</strong></span>
+      <div style="display:flex; align-items:center; gap:4px;">
+        <input type="range" id="ed-inp-zoom" min="50" max="125" step="5" value="85" style="width:95px; cursor:pointer;" />
+        <button class="btn" id="btn-zoom-auto">Auto</button>
+      </div>
+    </div>
+
+    <div class="ed-row">
+      <span>Automatic Fullscreen (Always):</span>
+      <div style="display:flex; gap:4px;">
+        <button class="btn" id="btn-ed-autofs" style="background:#2b6a3e; border-color:#51e07f;">Always ON</button>
+        <button class="btn" id="btn-ed-fullscreen" style="background:#2b587a; border-color:#66d9e8;">⛶ Toggle now</button>
+      </div>
+    </div>
+
+    <div class="ed-row">
+      <span>Auto UI (fits the device screen):</span>
+      <button class="btn" id="btn-ed-autoui" style="background:#2b6a3e; border-color:#51e07f;">Auto UI: ON</button>
+    </div>
+
+    <div class="ed-row">
+      <span>Size of all UI elements at once:</span>
+      <div style="display:flex; gap:4px;">
+        <button class="btn" id="btn-ui-smaller">Shrink (−)</button>
+        <button class="btn" id="btn-ui-bigger">Enlarge (+)</button>
+      </div>
+    </div>
+
+    <div class="ed-row">
+      <span>HUD transparency: <strong id="ed-ui-op-val" style="color:#ffd43b;">85%</strong></span>
+      <input type="range" id="ed-inp-ui-opacity" min="25" max="100" step="5" value="85" style="width:110px; cursor:pointer;" />
+    </div>
+
+    <div class="ed-row">
+      <span>1. Background sounds (hum): <strong id="ed-bgvol-val" style="color:#66d9e8;">80%</strong></span>
+      <div style="display:flex; align-items:center; gap:3px;">
+        <button class="btn" id="btn-bgvol-minus" title="Decrease background volume">−</button>
+        <input type="range" id="ed-inp-bgvol" min="0" max="100" step="5" value="80" style="width:74px; cursor:pointer;" />
+        <button class="btn" id="btn-bgvol-plus" title="Increase background volume">+</button>
+      </div>
+    </div>
+
+    <div class="ed-row">
+      <span>2. Game sounds (shots, base, boom): <strong id="ed-sfxvol-val" style="color:#ffd43b;">85%</strong></span>
+      <div style="display:flex; align-items:center; gap:3px;">
+        <button class="btn" id="btn-sfxvol-minus" title="Decrease game sounds volume">−</button>
+        <input type="range" id="ed-inp-sfxvol" min="0" max="100" step="5" value="85" style="width:74px; cursor:pointer;" />
+        <button class="btn" id="btn-sfxvol-plus" title="Increase game sounds volume">+</button>
+      </div>
+    </div>
+
+    <div class="ed-row">
+      <span>Health/Armor/Energy bar style:</span>
+      <select id="ed-sel-barstyle" style="background:#101b30; color:#fff; border:1px solid #457b9d; border-radius:4px; padding:2px 5px; font-size:9.5px;">
+        <option value="icons">1. Icons + thin bar</option>
+        <option value="dots">2. Ultra-mini short bar</option>
+        <option value="compact">3. Single-row horizontal mini</option>
+        <option value="full">4. Icons + bar + numbers</option>
+      </select>
+    </div>
+
+    <div class="ed-row">
+      <span>Bottom icon bar style:</span>
+      <select id="ed-sel-dockstyle" style="background:#101b30; color:#fff; border:1px solid #457b9d; border-radius:4px; padding:2px 5px; font-size:9.5px;">
+        <option value="icon">1. Compact icons only (🔧⚙️🚀🔫)</option>
+        <option value="neon">2. Round neon icons</option>
+        <option value="pill">3. Icon + short label</option>
+      </select>
+    </div>
+
+    <div class="ed-row">
+      <span>Global UI style (for all elements):</span>
+      <select id="ed-sel-uistyle" style="background:#101b30; color:#fff; border:1px solid #457b9d; border-radius:4px; padding:2px 5px; font-size:9.5px;">
+        <option value="normal">Normal</option>
+        <option value="icon">Icons</option>
+        <option value="large">Large</option>
+        <option value="mini">Mini</option>
+      </select>
+    </div>
+
+    <div class="ed-row">
+      <span>Aim ring 1 (inner, aim only): <strong id="ed-aim1-val" style="color:#74c0fc;">56%</strong></span>
+      <input type="range" id="ed-inp-aim1" min="25" max="80" step="1" value="56" style="width:110px;" />
+    </div>
+    <div class="ed-row">
+      <span>Aim ring 2 (W1 fire): <strong id="ed-aim2-val" style="color:#ffd43b;">82%</strong></span>
+      <input type="range" id="ed-inp-aim2" min="40" max="95" step="1" value="82" style="width:110px;" />
+    </div>
+
+    <div class="ed-row">
+      <span>Base Alert length (width): <strong id="ed-alert-w-val" style="color:#ff8787;">170px</strong></span>
+      <input type="range" id="ed-inp-alert-w" min="90" max="420" step="10" value="170" style="width:110px; cursor:pointer;" />
+    </div>
+    <div class="ed-row">
+      <span>Base Alert thickness (height): <strong id="ed-alert-h-val" style="color:#ff8787;">24px</strong></span>
+      <input type="range" id="ed-inp-alert-h" min="16" max="80" step="2" value="24" style="width:110px; cursor:pointer;" />
+    </div>
+    <div class="ed-row">
+      <span>Base Alert UI total size: <strong id="ed-baseinfo-scale-val" style="color:#74c0fc;">100%</strong></span>
+      <input type="range" id="ed-inp-baseinfo-scale" min="60" max="170" step="5" value="100" style="width:110px; cursor:pointer;" />
+    </div>
+    <div class="ed-row">
+      <span>Base Alert UI layout (swap sides):</span>
+      <div style="display:flex; gap:4px;">
+        <button class="btn" id="btn-baseinfo-swap-lr" title="Swap Left and Right sides">⇄ Left/Right</button>
+        <button class="btn" id="btn-baseinfo-swap-tb" title="Stack and Swap Top/Bottom">⇅ Top/Bottom</button>
+      </div>
+    </div>
+    <div style="font-size:8.5px; color:#ffc9c9; background:rgba(160,25,35,0.22); border:1px solid rgba(255,107,107,0.35); border-radius:4px; padding:3px 5px;">
+      <div>Longest Alert text preview:</div>
+      <div id="ed-alert-preview" style="margin-top:2px; background:rgba(160,25,35,0.88); color:#fff; font-weight:700; border-radius:4px; padding:2px 5px; font-size:8.5px; line-height:1.2; width:var(--alert-w, 170px); height:var(--alert-h, 24px); overflow:hidden; box-sizing:border-box; white-space:normal; overflow-wrap:break-word;">ALERT: GIANT KRAKEN MONSTER! | BASE UNDER ATTACK! | BASE NEEDS MATERIAL! | WAITING FOR BUILD MATERIAL...</div>
+    </div>
+
+    <div class="ed-row">
+      <span>Custom UI setup:</span>
+      <div style="display:flex; gap:4px;">
+        <button class="btn" id="btn-ui-save-custom" style="background:#27508a; border-color:#90d5ff;">💾 Save custom</button>
+        <button class="btn" id="btn-ui-load-custom" style="background:#3a506b; border-color:#ffd43b;">📂 Load custom</button>
+      </div>
+    </div>
+
+    <div class="ed-row">
+      <span>Mobile touch joysticks:</span>
+      <button class="btn" id="btn-touch-toggle">Joy: Auto</button>
+    </div>
+
+    <div style="font-size:9.5px; font-weight:700; color:#ffd43b; margin-top:2px;">Click an element to select • Off/On • ↔/↕ Rotate • Size:</div>
+    <div id="ed-panels-list" style="display:flex; flex-direction:column; gap:3px;"></div>
+
+    <div style="display:flex; justify-content:space-between; gap:6px; margin-top:3px;">
+      <button class="btn" id="btn-ui-reset" style="flex:1; background:#5a2328; border-color:#ff8787; padding:5px;">↺ UI Reset (Default)</button>
+      <button class="btn" id="btn-exit-uiedit" style="flex:1; background:#2b6a3e; border-color:#51e07f; padding:5px; font-weight:700;">✔ Save & Back</button>
+    </div>
+  </div>
+
+  <!-- 10. TELJES KÉPERNYŐS ÁTTETSZŐ VEZÉRLŐPULT (MINDEN ÉRTÉK, HAJÓTÍPUS, FEGYVER, KÉPESSÉG EGYBEN) -->
+  <div id="full-hub-overlay">
+    <div class="hub-top-bar">
+      <div style="font-size:12px; font-weight:700; color:#90d5ff;">🎛 FULL TRANSPARENT UI (All values, ship type, weapon, upgrades)</div>
+      <div style="display:flex; align-items:center; gap:8px; font-size:10px;">
+        <button class="btn" id="btn-hub-ai-mode" title="AI Control Mode ON/OFF" style="display:flex; align-items:center; gap:5px; padding:3px 8px; font-weight:700; border-color:#495057;">
+          <span id="hub-ai-dot" style="width:8px; height:8px; border-radius:50%; background:#868e96; display:inline-block;"></span>
+          <span id="hub-ai-lbl">AI: OFF</span>
+        </button>
+        <span>Transparency: <strong id="hub-op-val">78%</strong></span>
+        <input type="range" id="inp-hub-opacity" min="20" max="98" step="2" value="78" style="width:90px; cursor:pointer;" />
+        <button class="btn" id="btn-close-hub" style="background:#6a232b; border-color:#ff8787; padding:3px 9px; font-weight:700;">Close (✕)</button>
+      </div>
+    </div>
+    <div class="hub-grid">
+      <div class="hub-card">
+        <h3>1. Ship Status & Settings</h3>
+        <div id="hub-ship-summary" style="font-size:9.5px; color:#cfe3ff; line-height:1.35;"></div>
+        <div style="margin-top:3px;">
+          <div style="display:flex; justify-content:space-between;"><span>Throttle (Speed):</span><strong id="hub-thr-val" style="color:#51e07f;">100%</strong></div>
+          <input type="range" id="hub-inp-thr" min="20" max="100" step="10" value="100" style="width:100%; cursor:pointer;" />
+        </div>
+        <div style="margin-top:3px;">
+          <div style="display:flex; justify-content:space-between;"><span>Base cargo drop-off (when docking):</span><strong id="hub-tax-val" style="color:#ffd43b;">25%</strong></div>
+          <input type="range" id="hub-inp-tax" min="10" max="100" step="5" value="25" style="width:100%; cursor:pointer;" />
+        </div>
+        <div style="margin-top:4px;">
+          <div style="font-size:9px; color:#a5d8ff; margin-bottom:2px;">Auto-Upgrade Mode:</div>
+          <select id="hub-sel-autoupg" style="width:100%; background:#101b30; color:#fff; border:1px solid #457b9d; border-radius:4px; padding:3px 5px; font-size:9.5px;">
+            <option value="manual">Manual</option>
+            <option value="plan">Follow Upgrade Plan</option>
+            <option value="cheapest">Auto: Cheapest first</option>
+            <option value="random">Auto: Random</option>
+          </select>
+          <div style="display:flex; gap:4px; margin-top:4px;">
+            <select id="hub-sel-priority" style="flex:1; background:#101b30; color:#fff; border:1px solid #457b9d; border-radius:4px; padding:3px 5px; font-size:9.5px;">
+              <option value="upgrade">Priority: Ship Upgrades</option>
+              <option value="ability">Priority: Q/E Abilities</option>
+              <option value="ship">Priority: Ship Class</option>
+              <option value="weapon">Priority: Weapon 2</option>
+            </select>
+            <button class="btn" id="hub-btn-save-prof" style="background:#1b6e44; border-color:#63e6be; padding:3px 7px; font-size:9.5px;">💾 Save</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="hub-card">
+        <h3>2. Ship Type & 2. Weapon (switch at Base)</h3>
+        <div style="font-size:8.5px; color:#a5d8ff;">After selection, switches automatically at the base (if there is enough material/points/energy)!</div>
+        <div class="hub-btn-list" id="hub-class-list"></div>
+        <div style="font-size:9.5px; color:#ffd43b; margin-top:3px;">Secondary weapon:</div>
+        <div class="hub-btn-list" id="hub-w2-list"></div>
+      </div>
+
+      <div class="hub-card">
+        <h3>3. Ship Upgrades (1–0)</h3>
+        <div class="hub-btn-list" id="hub-ship-upgs"></div>
+      </div>
+
+      <div class="hub-card">
+        <h3>4. Abilities (Q / E) & Base Upgrades</h3>
+        <div class="hub-btn-list" id="hub-abil-upgs"></div>
+        <div style="font-size:9.5px; color:#74c0fc; margin-top:3px;">Base upgrades:</div>
+        <div class="hub-btn-list" id="hub-base-upgs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 11. FŐMENÜ -->
+  <div id="menu" class="show">
+    <div class="menu-card">
+      <h1>SPACE DOGS 5v5</h1>
+      <div class="menu-sub">Space battle in a random solar system</div>
+
+      <div id="menu-main">
+        <button class="mbtn" id="m-resume" style="display:none;">Resume</button>
+        <button class="mbtn" id="m-offline">1. Offline game</button>
+        <button class="mbtn" id="m-online" style="background:#2b313c; border-color:#5a6270; color:#adb5bd; opacity:0.78;">2. Online(under repair) <small>(SpaceDogs)</small></button>
+        <button class="mbtn" id="m-profile" style="background:linear-gradient(135deg,#2b4c7e,#4c2a85); border-color:#b197fc;">👤 Profile (Name &amp; Level)</button>
+        <button class="mbtn" id="m-setup" style="background:linear-gradient(135deg,#234d4d,#2a6f78); border-color:#66d9e8;">⌨ Setup (Keybinds)</button>
+        <button class="mbtn" id="m-options">3. Options / UI Settings</button>
+        <button class="mbtn" id="m-last">4. Recent games</button>
+        <button class="mbtn" id="m-exit" style="background:#5a2328;">Exit</button>
+      </div>
+
+      <div id="menu-profile" style="display:none;">
+        <div class="opt-title" style="font-size:13px; color:#d0bfff; font-weight:700; margin-bottom:6px;">👤 Player Profile (Encrypted local save)</div>
+        <div style="background:rgba(20,32,58,0.85); border:1px solid rgba(177,151,252,0.45); border-radius:9px; padding:12px; margin:8px 0; text-align:center;">
+          <div style="font-size:11px; color:#a5d8ff;">CURRENT LEVEL (Win: +1 | Loss: -1)</div>
+          <div id="prof-level-badge" style="font-size:28px; font-weight:800; color:#ffd43b; margin:4px 0;">Level 1</div>
+          <div id="prof-wl-stats" style="font-size:11px; color:#9fb3c8;">Wins: 0 | Losses: 0</div>
+        </div>
+        <div class="opt-title">Pilot name (saved encrypted with your level):</div>
+        <input type="text" id="inp-profile-name" class="net-input" maxlength="18" placeholder="Enter your pilot name..." />
+        <div class="opt-title" style="margin-top:8px;">Auto-Upgrade Mode (focus on combat while upgrades happen automatically):</div>
+        <select id="sel-prof-autoupg" class="net-input" style="cursor:pointer;">
+          <option value="manual">Manual (I buy upgrades myself)</option>
+          <option value="plan">Follow my Upgrade Plan (in order)</option>
+          <option value="cheapest">Automatic: Cheapest to most expensive</option>
+          <option value="random">Automatic: Random</option>
+        </select>
+        <select id="sel-prof-priority" class="net-input" style="cursor:pointer; margin-top:4px;">
+          <option value="upgrade">Priority: Ship Upgrades first</option>
+          <option value="ability">Priority: Q/E Abilities first</option>
+          <option value="ship">Priority: Ship Class first</option>
+          <option value="weapon">Priority: Weapon 2 first</option>
+        </select>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
+          <div class="opt-title" style="margin:0;">Upgrade Plan Priority (click ↑):</div>
+          <button class="btn" id="btn-prof-plan-reset" style="padding:2px 6px; font-size:9.5px; background:#5a2328;">↺ Reset Plan</button>
+        </div>
+        <div id="prof-plan-list" style="display:flex; flex-direction:column; gap:3px; max-height:110px; overflow:auto; margin:4px 0;"></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:6px 0;">
+          <select id="sel-prof-class" class="net-input" style="font-size:11px; padding:4px;">
+            <option value="">Ship: Manual</option>
+            <option value="fighter">🚀 Fighter</option>
+            <option value="cruiser">🛸 Cruiser</option>
+            <option value="battleship">🛰 Battleship</option>
+            <option value="tank">🛡 Tank</option>
+            <option value="carrier">🚚 Transporter</option>
+          </select>
+          <select id="sel-prof-w2" class="net-input" style="font-size:11px; padding:4px;">
+            <option value="">Weapon 2: Manual</option>
+            <option value="twin">🔫 Basic (Twin)</option>
+            <option value="seeker">🚀 Missile (Homing)</option>
+            <option value="beam">⚡ Laser Beam</option>
+            <option value="spark">✨ Spark (Slow + Chain)</option>
+          </select>
+          <select id="sel-prof-q" class="net-input" style="font-size:11px; padding:4px;">
+            <option value="">Q Ability: Manual</option>
+            <option value="help">Q: Help</option>
+            <option value="cloak">Q: Cloak</option>
+            <option value="portal">Q: Portal</option>
+            <option value="shield">Q: Shield</option>
+            <option value="heal">Q: Heal</option>
+            <option value="dmg">Q: Extra Damage</option>
+          </select>
+          <select id="sel-prof-e" class="net-input" style="font-size:11px; padding:4px;">
+            <option value="">E Ability: Manual</option>
+            <option value="help">E: Help</option>
+            <option value="cloak">E: Cloak</option>
+            <option value="portal">E: Portal</option>
+            <option value="shield">E: Shield</option>
+            <option value="heal">E: Heal</option>
+            <option value="dmg">E: Extra Damage</option>
+          </select>
+        </div>
+        <div id="prof-save-msg" style="font-size:11px; color:#51e07f; min-height:16px; margin-top:4px; text-align:center;"></div>
+        <button class="mbtn" id="m-profile-save" style="background:linear-gradient(135deg,#1b6e44,#2b9e63); border-color:#63e6be;">Save Profile</button>
+        <button class="mbtn" id="m-back-profile" style="background:#2a3446;">Back</button>
+      </div>
+
+      <div id="menu-setup" style="display:none;">
+        <div class="opt-title" style="font-size:13px; color:#66d9e8; font-weight:700; margin-bottom:6px;">⌨ Setup — Keyboard &amp; UI Hotkeys</div>
+        <div style="font-size:10px; color:#a5d8ff; margin-bottom:6px;">Click a button, then press any key on your keyboard to rebind it (including WSAD).</div>
+        <div id="setup-keys-list" style="display:flex; flex-direction:column; gap:4px; max-height:240px; overflow:auto; margin-bottom:8px;"></div>
+        <button class="mbtn" id="m-setup-reset" style="background:#5a2328;">↺ Reset Default Keys</button>
+        <button class="mbtn" id="m-back-setup" style="background:#2a3446;">Back</button>
+      </div>
+
+      <div id="menu-offline" style="display:none;">
+        <div class="opt-title">Game time (5–15 min)</div>
+        <div class="opt-row" id="opt-time"></div>
+        <div class="opt-title">Difficulty level</div>
+        <div class="opt-row" id="opt-diff"></div>
+        <div id="diff-desc"></div>
+        <div class="opt-title">Ship Type & 2. Weapon</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+          <select id="sel-off-class" class="net-input" style="font-size:11px; padding:4px;">
+            <option value="">Ship: Default (Fighter)</option>
+            <option value="fighter">🚀 Fighter</option>
+            <option value="cruiser">🛸 Cruiser</option>
+            <option value="battleship">🛰 Battleship</option>
+            <option value="tank">🛡 Tank</option>
+            <option value="carrier">🚚 Transporter</option>
+          </select>
+          <select id="sel-off-w2" class="net-input" style="font-size:11px; padding:4px;">
+            <option value="">Weapon: Default (Basic)</option>
+            <option value="twin">🔫 1. Basic (2 warheads)</option>
+            <option value="seeker">🚀 2. Missile (homing)</option>
+            <option value="beam">⚡ 3. Beam (laser)</option>
+            <option value="spark">✨ 4. Spark (slow + chain)</option>
+          </select>
+        </div>
+        <button class="mbtn" id="m-start">Start Offline</button>
+        <button class="mbtn" id="m-back1" style="background:#2a3446;">Back</button>
+      </div>
+
+      <div id="menu-online" style="display:none;">
+        <div class="opt-title">Fixed Online Address / Room (cannot be deleted):</div>
+        <div class="fixed-room-box">SpaceDogs</div>
+
+        <div id="server-load-box" style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0; padding:6px 10px; border-radius:7px; background:rgba(16,26,48,0.85); border:1px solid rgba(120,170,255,0.28); font-size:11.5px;">
+          <span style="display:flex; align-items:center; gap:7px;">
+            <span id="server-load-dot" style="width:10px; height:10px; border-radius:50%; display:inline-block; background:#51e07f; box-shadow:0 0 8px #51e07f;"></span>
+            <span id="server-load-label" style="font-weight:700; color:#cfe3ff;">Server: Stable</span>
+          </span>
+          <strong id="server-load-pct" style="color:#51e07f;">0%</strong>
+        </div>
+        <div id="server-overload-msg" style="display:none; margin:4px 0 6px; padding:7px 9px; border-radius:7px; background:rgba(160,25,35,0.28); border:1px solid #ff6b6b; color:#ffc9c9; font-size:11px; line-height:1.35; font-weight:700;">
+          Limited test server — it will be expanded soon. Please play Offline in the meantime!
+        </div>
+
+        <div class="opt-title">Your player name:</div>
+        <input type="text" id="inp-player-name" class="net-input" maxlength="16" placeholder="Enter your name (e.g. Pilot)" />
+
+        <div class="opt-title">Team selection</div>
+        <div class="opt-row" id="opt-online-team"></div>
+
+        <div class="opt-title">Ship Type & 2. Weapon</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+          <select id="sel-on-class" class="net-input" style="font-size:11px; padding:4px;">
+            <option value="">Ship: Default (Fighter)</option>
+            <option value="fighter">🚀 Fighter</option>
+            <option value="cruiser">🛸 Cruiser</option>
+            <option value="battleship">🛰 Battleship</option>
+            <option value="tank">🛡 Tank</option>
+            <option value="carrier">🚚 Transporter</option>
+          </select>
+          <select id="sel-on-w2" class="net-input" style="font-size:11px; padding:4px;">
+            <option value="">Weapon: Default (Basic)</option>
+            <option value="twin">🔫 1. Basic (2 warheads)</option>
+            <option value="seeker">🚀 2. Missile (homing)</option>
+            <option value="beam">⚡ 3. Beam (laser)</option>
+            <option value="spark">✨ 4. Spark (slow + chain)</option>
+          </select>
+        </div>
+
+        <div class="opt-title">Game time (5–15 min)</div>
+        <div class="opt-row" id="opt-online-time"></div>
+
+        <div class="opt-title">Current pilots in the SpaceDogs room (Human / AI):</div>
+        <div class="roster-grid">
+          <div class="roster-col">
+            <h4 style="color:#74c0fc;">Blue Team (5)</h4>
+            <div id="roster-blue-list"></div>
+          </div>
+          <div class="roster-col">
+            <h4 style="color:#ff8787;">Red Team (5)</h4>
+            <div id="roster-red-list"></div>
+          </div>
+        </div>
+
+        <div class="opt-title">Server connection (automatic or custom WS URL):</div>
+        <input type="text" id="inp-server-url" class="net-input" placeholder="Automatic (current server / localhost:8080)" />
+
+        <div id="online-status-desc">Connecting to the SpaceDogs lobby...</div>
+        <button class="mbtn" id="m-online-start">START — Online</button>
+        <button class="mbtn" id="m-online-leave" style="background:#5a2328; display:none;">Disconnect</button>
+        <button class="mbtn" id="m-back-online" style="background:#2a3446;">Back</button>
+      </div>
+
+      <div id="menu-last" style="display:none;">
+        <div id="last-sum"></div>
+        <canvas id="chart-hist" class="chart-canvas" width="520" height="200" style="margin-top:6px;"></canvas>
+        <button class="mbtn" id="m-clear" style="background:#4a2a2a;">Clear history</button>
+        <button class="mbtn" id="m-back2" style="background:#2a3446;">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 12. MECCS VÉGE EREDMÉNYHIRDETÉS -->
+  <div id="overlay">
+    <div id="report-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div>
+          <h1 id="end-title" style="font-size:21px;">Game over</h1>
+          <p id="end-sub" style="font-size:12px; color:#b8d4ff; margin-top:2px;"></p>
+          <p id="end-countdown" style="font-size:11.5px; color:#ffd43b; margin-top:2px; font-weight:700;"></p>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn" id="btn-restart" style="padding:8px 14px; font-size:12px;">Again</button>
+          <button class="btn" id="btn-report-menu" style="padding:8px 14px; font-size:12px;">Menu</button>
+          <button class="btn" id="btn-report-exit" style="padding:8px 14px; font-size:12px; background:#6a232b; border-color:#ff8787;">Exit</button>
+        </div>
+      </div>
+
+      <div class="report-grid" id="report-stats"></div>
+
+      <div>
+        <div style="font-size:11.5px; font-weight:700; color:#90d5ff; margin-bottom:4px;">All Spaceships (ranked 1–10, relative MVP / A / B / C / D rating):</div>
+        <div id="report-ships-table"></div>
+      </div>
+
+      <div class="charts-row">
+        <div>
+          <div style="font-size:11px; color:#a5d8ff; margin-bottom:3px;">Score and Judge Total over time</div>
+          <canvas id="chart-score" class="chart-canvas" width="390" height="170"></canvas>
+        </div>
+        <div>
+          <div style="font-size:11px; color:#a5d8ff; margin-bottom:3px;">Base status (%) and Defeated enemies</div>
+          <canvas id="chart-bases" class="chart-canvas" width="390" height="170"></canvas>
+        </div>
+        <div>
+          <div style="font-size:11px; color:#a5d8ff; margin-bottom:3px;">Recent games: total (blue/red), W = win, L = loss</div>
+          <canvas id="chart-last" class="chart-canvas" width="390" height="170"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9 moduláris szkript betöltési sorrendje -->
+  <script src="config-game.js"></script>
+  <script src="audio-fx.js"></script>
+  <script src="physics-collision.js"></script>
+  <script src="world-gen.js"></script>
+  <script src="sim-engine.js"></script>
+  <script src="render-ui.js"></script>
+  <script src="net-client.js"></script>
+  <script src="clientmain.js"></script>
+</body>
+</html>
